@@ -20,7 +20,7 @@
 <footer class="footer"><div class="wrap"><b>AiFashion</b> · Әйелдер, ерлер және балалар киімі<br><span class="small">Тапсырыс WhatsApp арқылы расталады. Төлем мен жеткізуді сатушымен нақтылаңыз.</span></div></footer>
 <div class="modal" id="cartModal"><div class="panel"><div class="sectionhead"><h2>Сіздің себетіңіз</h2><button class="iconbtn" onclick="closeModal('cartModal')">✕</button></div><div id="cartItems"></div><div id="checkout" class="hidden"><h2 style="margin-top:20px">Тапсырыс мәліметтері</h2><div class="field"><label>Аты-жөніңіз</label><input id="custName" autocomplete="name"></div><div class="field"><label>Телефон нөмірі</label><input id="custPhone" autocomplete="tel" placeholder="+7..."></div><div class="field"><label>Қала / мекенжай</label><input id="custAddress" autocomplete="street-address"></div><div class="field"><label>Қосымша түсініктеме</label><textarea id="custNote" rows="2"></textarea></div><button class="btn" style="width:100%" onclick="submitOrder()">Тапсырысты жіберу</button></div><div class="notice">Тапсырыс алдымен ортақ деректер базасына сақталады. Содан кейін WhatsApp-та дайын хабарлама ашылады. Оны жіберу үшін WhatsApp-та растаңыз.</div></div></div>
 <div class="modal" id="adminModal"><div class="panel"><div class="sectionhead"><h2>AiFashion · Әкімші</h2><button class="iconbtn" onclick="closeModal('adminModal')">✕</button></div>
-<div id="loginArea"><div class="notice">Өзіңіздің Supabase Authentication аккаунтыңызбен кіріңіз.</div><div class="field"><label>Email</label><input id="adminEmail" type="email" autocomplete="username"></div><div class="field"><label>Құпиясөз</label><input id="adminPassword" type="password" autocomplete="current-password"></div><button class="btn" onclick="adminLogin()">Кіру</button><div id="loginError" class="small"></div></div>
+<div id="loginArea"><div class="notice">Өзіңіздің Supabase Authentication аккаунтыңызбен кіріңіз.</div><div class="field"><label>Email</label><input id="adminEmail" type="email" autocomplete="username"></div><div class="field"><label>Құпиясөз</label><input id="adminPassword" type="password" autocomplete="current-password"></div><button class="btn" onclick="adminLogin()">Кіру</button> <button class="btn light" onclick="forgotPassword()">Құпиясөзді ұмыттыңыз ба?</button><div id="loginError" class="small"></div><div id="recoveryArea" class="adminbox hidden"><h3>Жаңа құпиясөз орнату</h3><div class="field"><label>Жаңа құпиясөз (кемінде 8 таңба)</label><input id="newPassword" type="password" autocomplete="new-password" minlength="8"></div><div class="field"><label>Құпиясөзді қайталаңыз</label><input id="newPasswordConfirm" type="password" autocomplete="new-password" minlength="8"></div><button class="btn" onclick="saveNewPassword()">Жаңа құпиясөзді сақтау</button><div id="recoveryMsg" class="small"></div></div></div>
 <div id="adminArea" class="hidden"><div class="tabs"><button class="active" onclick="adminTab('items',this)">Тауарлар</button><button onclick="adminTab('orders',this)">Тапсырыстар</button></div>
 <div id="adminItems"><div class="adminbox"><h3>Жаңа тауар қосу</h3><div class="field"><label>Тауар атауы</label><input id="newName"></div><div class="row"><div class="field"><label>Бағасы (₸)</label><input id="newPrice" type="number" min="1"></div><div class="field"><label>Категория</label><select id="newCat"><option>Әйелдер</option><option>Ерлер</option><option>Балалар</option></select></div></div><div class="row"><div class="field"><label>Өлшемдер</label><input id="newSizes" placeholder="S, M, L, XL"></div><div class="field"><label>Қойма саны</label><input id="newStock" type="number" min="0" value="10"></div></div><div class="field"><label>Фото URL</label><input id="newImage" placeholder="https://..."></div><div class="field"><label>Сипаттамасы</label><input id="newDesc"></div><button class="btn" onclick="addProduct()">Тауарды қосу</button></div><div id="adminProductList"></div></div>
 <div id="adminOrders" class="hidden"></div><button class="btn light" style="margin-top:15px" onclick="adminLogout()">Шығу</button></div></div></div>
@@ -29,6 +29,14 @@ import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 const SUPABASE_URL='https://qwrigvwaojxdlykimfsq.supabase.co';
 const SUPABASE_KEY='sb_publishable_ljrHOYAbVICsY6uPC7Ht5g_G6StUtzX';
 const supabase=createClient(SUPABASE_URL,SUPABASE_KEY);
+supabase.auth.onAuthStateChange((event, session) => {
+  if (event === 'PASSWORD_RECOVERY') {
+    document.getElementById('adminModal').classList.add('open');
+    document.getElementById('loginArea').classList.remove('hidden');
+    document.getElementById('recoveryArea').classList.remove('hidden');
+    setMsg('recoveryMsg','Email арқылы растау сәтті өтті. Енді жаңа құпиясөз енгізіңіз.');
+  }
+});
 const WA='77711195199';
 let products=[],cart=[],orders=[],filter='Барлығы',session=null;
 const money=n=>Number(n).toLocaleString('kk-KZ')+' ₸';
@@ -45,13 +53,34 @@ function closeModal(id){document.getElementById(id).classList.remove('open')}
 function openAdmin(){document.getElementById('adminModal').classList.add('open');checkSession()}
 async function checkSession(){const {data}=await supabase.auth.getSession();session=data.session;if(session){document.getElementById('loginArea').classList.add('hidden');document.getElementById('adminArea').classList.remove('hidden');await renderAdmin()}else{document.getElementById('loginArea').classList.remove('hidden');document.getElementById('adminArea').classList.add('hidden')}}
 async function adminLogin(){setMsg('loginError','');const email=document.getElementById('adminEmail').value.trim(),password=document.getElementById('adminPassword').value;const {data,error}=await supabase.auth.signInWithPassword({email,password});if(error){setMsg('loginError','Кіру қатесі: '+error.message);return}session=data.session;await checkSession()}
+async function forgotPassword(){
+ const email=document.getElementById('adminEmail').value.trim();
+ if(!email){setMsg('loginError','Алдымен Email өрісіне поштаңызды енгізіңіз.');return;}
+ setMsg('loginError','Қалпына келтіру сілтемесі жіберілуде...');
+ const {error}=await supabase.auth.resetPasswordForEmail(email,{redirectTo:window.location.origin+'/'});
+ if(error){setMsg('loginError','Сілтеме жіберілмеді: '+error.message);return;}
+ setMsg('loginError','Егер бұл пошта тіркелген болса, қалпына келтіру сілтемесі жіберілді. Gmail кіріс жәшігі мен Spam бумасын тексеріңіз.');
+}
+async function saveNewPassword(){
+ const pw=document.getElementById('newPassword').value;
+ const confirmPw=document.getElementById('newPasswordConfirm').value;
+ if(pw.length<8){setMsg('recoveryMsg','Құпиясөз кемінде 8 таңбадан тұруы керек.');return;}
+ if(pw!==confirmPw){setMsg('recoveryMsg','Екі құпиясөз бірдей емес.');return;}
+ const {error}=await supabase.auth.updateUser({password:pw});
+ if(error){setMsg('recoveryMsg','Құпиясөз жаңартылмады: '+error.message);return;}
+ setMsg('recoveryMsg','Құпиясөз сәтті жаңартылды. Енді әкімші аккаунтына кіре аласыз.');
+ document.getElementById('adminPassword').value=pw;
+ document.getElementById('recoveryArea').classList.add('hidden');
+ await checkSession();
+}
+
 async function adminLogout(){await supabase.auth.signOut();session=null;await checkSession()}
 function adminTab(which,btn){document.querySelectorAll('.tabs button').forEach(b=>b.classList.remove('active'));btn.classList.add('active');document.getElementById('adminItems').classList.toggle('hidden',which!=='items');document.getElementById('adminOrders').classList.toggle('hidden',which!=='orders');if(which==='orders')renderOrders()}
 async function addProduct(){let name=document.getElementById('newName').value.trim(),price=Number(document.getElementById('newPrice').value),category=document.getElementById('newCat').value;if(!name||!price||price<1){alert('Атау мен дұрыс бағаны енгізіңіз');return}let row={name,price,category,sizes:document.getElementById('newSizes').value.trim(),stock:Number(document.getElementById('newStock').value||0),image_url:document.getElementById('newImage').value.trim()||null,description:document.getElementById('newDesc').value.trim()||null};const {error}=await supabase.from('products').insert(row);if(error){alert('Тауар қосылмады: '+error.message);return}['newName','newPrice','newSizes','newImage','newDesc'].forEach(id=>document.getElementById(id).value='');await loadProducts();await renderAdmin();alert('Тауар қосылды')}
 async function renderAdmin(){await loadProducts();document.getElementById('adminProductList').innerHTML='<h3>Тауарлар</h3>'+products.map(p=>`<div class="cartline"><span><b>${esc(p.name)}</b><br><small>${esc(p.category)} · ${money(p.price)} · Қалдық: ${p.stock??'—'}</small></span><button class="iconbtn" data-delete="${p.id}">Өшіру</button></div>`).join('');document.querySelectorAll('[data-delete]').forEach(b=>b.onclick=async()=>{if(!confirm('Тауарды өшіресіз бе?'))return;const {error}=await supabase.from('products').delete().eq('id',Number(b.dataset.delete));if(error)alert(error.message);else await renderAdmin()})}
 async function renderOrders(){let el=document.getElementById('adminOrders');el.innerHTML='Жүктелуде...';const {data,error}=await supabase.from('orders').select('id,customer_name,phone,address,note,total,status,created_at,order_items(product_name,quantity,price)').order('created_at',{ascending:false});if(error){el.textContent='Тапсырыстарды жүктеу қатесі: '+error.message;return}el.innerHTML='<h3>Клиент тапсырыстары</h3>'+(data?.length?data.map(o=>`<div class="adminbox"><b>Тапсырыс №${o.id}</b> · ${new Date(o.created_at).toLocaleString('kk-KZ')}<p>${esc(o.customer_name)} · ${esc(o.phone)}<br>${esc(o.address)}</p><p>${(o.order_items||[]).map(i=>`${esc(i.product_name)} × ${i.quantity} — ${money(i.price)}`).join('<br>')}</p><b>${money(o.total)}</b><div class="field"><label>Мәртебесі</label><select data-status="${o.id}">${['Жаңа','Қабылданды','Дайындалуда','Жеткізілді','Бас тартылды'].map(s=>`<option ${o.status===s?'selected':''}>${s}</option>`).join('')}</select></div></div>`).join(''):'<div class="empty">Әзірге тапсырыс жоқ.</div>');el.querySelectorAll('[data-status]').forEach(s=>s.onchange=async()=>{const {error}=await supabase.from('orders').update({status:s.value}).eq('id',Number(s.dataset.status));if(error)alert('Мәртебе өзгермеді: '+error.message)})}
 document.getElementById('cartCount').textContent='0';
-window.openCart=openCart;window.closeModal=closeModal;window.openAdmin=openAdmin;window.adminLogin=adminLogin;window.adminLogout=adminLogout;window.adminTab=adminTab;window.addProduct=addProduct;window.submitOrder=submitOrder;
+window.openCart=openCart;window.closeModal=closeModal;window.openAdmin=openAdmin;window.adminLogin=adminLogin;window.forgotPassword=forgotPassword;window.saveNewPassword=saveNewPassword;window.adminLogout=adminLogout;window.adminTab=adminTab;window.addProduct=addProduct;window.submitOrder=submitOrder;
 loadProducts();
 if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 </script>
